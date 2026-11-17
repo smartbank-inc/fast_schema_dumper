@@ -127,9 +127,11 @@ class FastSchemaDumperTest < Minitest::Test
         person_id BIGINT NOT NULL,
         category_id BIGINT,
         owner_id BIGINT,
+        editor_id BIGINT,
         CONSTRAINT fk_rails_0a1b2c3d4e FOREIGN KEY (person_id) REFERENCES people(id),
         CONSTRAINT fk_rails_5f6a7b8c9d FOREIGN KEY (category_id) REFERENCES categories(id),
-        CONSTRAINT fk_rails_e9d8c7b6a5 FOREIGN KEY (owner_id) REFERENCES users(id)
+        CONSTRAINT fk_rails_e9d8c7b6a5 FOREIGN KEY (owner_id) REFERENCES users(id),
+        CONSTRAINT fk_addresses_editor FOREIGN KEY (editor_id) REFERENCES users(id)
       ) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci
     SQL
   end
@@ -252,6 +254,11 @@ class FastSchemaDumperTest < Minitest::Test
     assert_includes(fk_lines, 'add_foreign_key "posts", "users", name: "fk_posts_user"')
   end
 
+  def test_dump_foreign_key_with_custom_column_and_custom_name
+    fk_lines = foreign_key_lines(dump_schema)
+    assert_includes(fk_lines, 'add_foreign_key "addresses", "users", column: "editor_id", name: "fk_addresses_editor"')
+  end
+
   def test_dump_foreign_keys_are_sorted_by_table_then_referenced_table
     fk_lines = foreign_key_lines(dump_schema)
     address_lines = fk_lines.select { |line| line.start_with?('add_foreign_key "addresses"') }
@@ -260,6 +267,7 @@ class FastSchemaDumperTest < Minitest::Test
       [
         'add_foreign_key "addresses", "categories"',
         'add_foreign_key "addresses", "people"',
+        'add_foreign_key "addresses", "users", column: "editor_id", name: "fk_addresses_editor"',
         'add_foreign_key "addresses", "users", column: "owner_id"'
       ],
       address_lines

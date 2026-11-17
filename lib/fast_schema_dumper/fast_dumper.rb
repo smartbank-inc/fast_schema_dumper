@@ -244,9 +244,11 @@ module FastSchemaDumper
         if fk[:fk_data][:column] != inferred_column
           # Column name is custom, need to specify it
           fk_line += ", column: \"#{fk[:fk_data][:column]}\""
-        elsif !fk[:fk_data][:constraint_name].start_with?("fk_rails_")
-          # Column matches default, check if constraint name is custom
-          # Rails generates constraint names starting with "fk_rails_"
+        end
+
+        # Check if constraint name is custom, independently of the column
+        # Rails generates constraint names starting with "fk_rails_"
+        if !fk[:fk_data][:constraint_name].start_with?("fk_rails_")
           fk_line += ", name: \"#{fk[:fk_data][:constraint_name]}\""
         end
 
