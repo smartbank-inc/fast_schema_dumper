@@ -274,12 +274,20 @@ class FastSchemaDumperTest < Minitest::Test
     )
   end
 
-  def test_dump_matches_active_record_for_inferred_foreign_keys
-    expected = foreign_key_lines(dump_active_record_schema).grep(/\Aadd_foreign_key "addresses"/)
-    actual = foreign_key_lines(dump_schema).grep(/\Aadd_foreign_key "addresses"/)
+  def test_dump_foreign_key_with_fk_rails_prefixed_custom_name
+    fk_lines = foreign_key_lines(dump_schema)
+
+    # Only "fk_rails_" + 10 hex chars is treated as a Rails-generated name
+    assert_includes(fk_lines, 'add_foreign_key "comments", "posts", name: "fk_rails_comment_post"')
+    assert_includes(fk_lines, 'add_foreign_key "comments", "users", name: "fk_rails_comment_user"')
+  end
+
+  def test_dump_matches_active_record_for_foreign_keys
+    expected = foreign_key_lines(dump_active_record_schema)
+    actual = foreign_key_lines(dump_schema)
 
     assert_equal expected, actual, <<~MSG
-      Expected foreign keys for addresses to match ActiveRecord::SchemaDumper output
+      Expected foreign keys to match ActiveRecord::SchemaDumper output
       expected: #{expected.inspect}
       actual:   #{actual.inspect}
     MSG

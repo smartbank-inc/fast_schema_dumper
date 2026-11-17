@@ -247,8 +247,9 @@ module FastSchemaDumper
         end
 
         # Check if constraint name is custom, independently of the column
-        # Rails generates constraint names starting with "fk_rails_"
-        if !fk[:fk_data][:constraint_name].start_with?("fk_rails_")
+        # Rails generates constraint names as "fk_rails_" followed by a 10-char hex hash
+        # ref: activerecord: lib/active_record/connection_adapters/abstract/schema_definitions.rb#export_name_on_schema_dump?
+        if !fk[:fk_data][:constraint_name].match?(/\Afk_rails_[0-9a-f]{10}\z/)
           fk_line += ", name: \"#{fk[:fk_data][:constraint_name]}\""
         end
 
