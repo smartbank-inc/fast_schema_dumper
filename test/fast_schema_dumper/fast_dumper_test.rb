@@ -9,7 +9,7 @@ class FastSchemaDumperTest < Minitest::Test
   ].freeze
 
   TABLES = %w[
-    users posts comments profiles products events
+    users posts comments profiles products events people categories addresses
   ].freeze
 
   def setup
@@ -105,6 +105,31 @@ class FastSchemaDumperTest < Minitest::Test
         UNIQUE INDEX index_events_on_month_and_name ((MONTH(starts_at)) DESC, name),
         INDEX index_events_on_payload_type ((CAST(payload->>'$.type' AS CHAR(10)))),
         INDEX index_events_on_name (name)
+      ) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci
+    SQL
+
+    # Referenced tables with irregular plurals, to exercise foreign key column inference
+    @conn.execute <<~SQL
+      CREATE TABLE people (
+        id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY
+      ) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci
+    SQL
+
+    @conn.execute <<~SQL
+      CREATE TABLE categories (
+        id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY
+      ) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci
+    SQL
+
+    @conn.execute <<~SQL
+      CREATE TABLE addresses (
+        id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        person_id BIGINT NOT NULL,
+        category_id BIGINT,
+        owner_id BIGINT,
+        CONSTRAINT fk_rails_0a1b2c3d4e FOREIGN KEY (person_id) REFERENCES people(id),
+        CONSTRAINT fk_rails_5f6a7b8c9d FOREIGN KEY (category_id) REFERENCES categories(id),
+        CONSTRAINT fk_rails_e9d8c7b6a5 FOREIGN KEY (owner_id) REFERENCES users(id)
       ) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci
     SQL
   end
@@ -207,6 +232,49 @@ class FastSchemaDumperTest < Minitest::Test
     assert_includes(output, 'add_foreign_key "posts", "users"')
     assert_includes(output, 'add_foreign_key "comments", "posts"')
     assert_includes(output, 'add_foreign_key "comments", "users"')
+  end
+
+  def test_dump_foreign_keys_infers_column_from_irregular_plurals
+    fk_lines = foreign_key_lines(dump_schema)
+
+    # people -> person_id, categories -> category_id: no column: option needed
+    assert_includes(fk_lines, 'add_foreign_key "addresses", "people"')
+    assert_includes(fk_lines, 'add_foreign_key "addresses", "categories"')
+  end
+
+  def test_dump_foreign_key_with_custom_column
+    fk_lines = foreign_key_lines(dump_schema)
+    assert_includes(fk_lines, 'add_foreign_key "addresses", "users", column: "owner_id"')
+  end
+
+  def test_dump_foreign_key_with_custom_name
+    fk_lines = foreign_key_lines(dump_schema)
+    assert_includes(fk_lines, 'add_foreign_key "posts", "users", name: "fk_posts_user"')
+  end
+
+  def test_dump_foreign_keys_are_sorted_by_table_then_referenced_table
+    fk_lines = foreign_key_lines(dump_schema)
+    address_lines = fk_lines.select { |line| line.start_with?('add_foreign_key "addresses"') }
+
+    assert_equal(
+      [
+        'add_foreign_key "addresses", "categories"',
+        'add_foreign_key "addresses", "people"',
+        'add_foreign_key "addresses", "users", column: "owner_id"'
+      ],
+      address_lines
+    )
+  end
+
+  def test_dump_matches_active_record_for_inferred_foreign_keys
+    expected = foreign_key_lines(dump_active_record_schema).grep(/\Aadd_foreign_key "addresses"/)
+    actual = foreign_key_lines(dump_schema).grep(/\Aadd_foreign_key "addresses"/)
+
+    assert_equal expected, actual, <<~MSG
+      Expected foreign keys for addresses to match ActiveRecord::SchemaDumper output
+      expected: #{expected.inspect}
+      actual:   #{actual.inspect}
+    MSG
   end
 
   def test_dump_longtext
@@ -356,6 +424,10 @@ class FastSchemaDumperTest < Minitest::Test
     raise "Could not find table #{table_name} in schema output" unless table_block
 
     table_block.lines.map(&:strip).select { |line| line.start_with?("t.index") }
+  end
+
+  def foreign_key_lines(output)
+    output.lines.map(&:strip).select { |line| line.start_with?("add_foreign_key") }
   end
 
   def create_internal_tables!
