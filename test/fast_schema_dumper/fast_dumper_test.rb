@@ -128,10 +128,14 @@ class FastSchemaDumperTest < Minitest::Test
         category_id BIGINT,
         owner_id BIGINT,
         editor_id BIGINT,
+        reviewer_id BIGINT,
+        approver_id BIGINT,
         CONSTRAINT fk_rails_0a1b2c3d4e FOREIGN KEY (person_id) REFERENCES people(id),
         CONSTRAINT fk_rails_5f6a7b8c9d FOREIGN KEY (category_id) REFERENCES categories(id),
         CONSTRAINT fk_rails_e9d8c7b6a5 FOREIGN KEY (owner_id) REFERENCES users(id),
-        CONSTRAINT fk_addresses_editor FOREIGN KEY (editor_id) REFERENCES users(id)
+        CONSTRAINT fk_addresses_editor FOREIGN KEY (editor_id) REFERENCES users(id),
+        CONSTRAINT fk_rails_1a2b3c4d5e FOREIGN KEY (reviewer_id) REFERENCES users(id) ON DELETE CASCADE,
+        CONSTRAINT fk_rails_6f7a8b9c0d FOREIGN KEY (approver_id) REFERENCES users(id) ON DELETE SET NULL ON UPDATE CASCADE
       ) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci
     SQL
   end
@@ -267,11 +271,20 @@ class FastSchemaDumperTest < Minitest::Test
       [
         'add_foreign_key "addresses", "categories"',
         'add_foreign_key "addresses", "people"',
+        'add_foreign_key "addresses", "users", column: "approver_id", on_update: :cascade, on_delete: :nullify',
         'add_foreign_key "addresses", "users", column: "editor_id", name: "fk_addresses_editor"',
-        'add_foreign_key "addresses", "users", column: "owner_id"'
+        'add_foreign_key "addresses", "users", column: "owner_id"',
+        'add_foreign_key "addresses", "users", column: "reviewer_id", on_delete: :cascade'
       ],
       address_lines
     )
+  end
+
+  def test_dump_foreign_key_with_on_delete_and_on_update
+    fk_lines = foreign_key_lines(dump_schema)
+
+    assert_includes(fk_lines, 'add_foreign_key "addresses", "users", column: "reviewer_id", on_delete: :cascade')
+    assert_includes(fk_lines, 'add_foreign_key "addresses", "users", column: "approver_id", on_update: :cascade, on_delete: :nullify')
   end
 
   def test_dump_foreign_key_with_fk_rails_prefixed_custom_name

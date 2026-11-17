@@ -214,7 +214,9 @@ module FastSchemaDumper
           column: fk['COLUMN_NAME'],
           referenced_table: fk['REFERENCED_TABLE_NAME'],
           referenced_column: fk['REFERENCED_COLUMN_NAME'],
-          constraint_name: fk['CONSTRAINT_NAME']
+          constraint_name: fk['CONSTRAINT_NAME'],
+          on_update: foreign_key_action(fk['UPDATE_RULE']),
+          on_delete: foreign_key_action(fk['DELETE_RULE'])
         }
       end
 
@@ -253,6 +255,9 @@ module FastSchemaDumper
           fk_line += ", name: \"#{fk[:fk_data][:constraint_name]}\""
         end
 
+        fk_line += ", on_update: :#{fk[:fk_data][:on_update]}" if fk[:fk_data][:on_update]
+        fk_line += ", on_delete: :#{fk[:fk_data][:on_delete]}" if fk[:fk_data][:on_delete]
+
         @output << fk_line
       end
 
@@ -263,6 +268,15 @@ module FastSchemaDumper
 
     def escape_string(str)
       str.gsub("\\", "\\\\\\\\").gsub('"', '\"').gsub("\n", "\\n").gsub("\r", "\\r").gsub("\t", "\\t")
+    end
+
+    # Same as Rails: activerecord/lib/active_record/connection_adapters/mysql/schema_statements.rb#extract_foreign_key_action
+    # NO ACTION and RESTRICT (equivalent in InnoDB) are not dumped
+    def foreign_key_action(rule)
+      case rule
+      when 'CASCADE' then :cascade
+      when 'SET NULL' then :nullify
+      end
     end
 
     def dump_table(table_name, columns:, indexes:, check_constraints:, options:)
