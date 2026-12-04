@@ -214,7 +214,9 @@ module FastSchemaDumper
           column: fk['COLUMN_NAME'],
           referenced_table: fk['REFERENCED_TABLE_NAME'],
           referenced_column: fk['REFERENCED_COLUMN_NAME'],
-          constraint_name: fk['CONSTRAINT_NAME']
+          constraint_name: fk['CONSTRAINT_NAME'],
+          on_update: foreign_key_action(fk['UPDATE_RULE']),
+          on_delete: foreign_key_action(fk['DELETE_RULE'])
         }
       end
 
@@ -244,11 +246,17 @@ module FastSchemaDumper
         if fk[:fk_data][:column] != inferred_column
           # Column name is custom, need to specify it
           fk_line += ", column: \"#{fk[:fk_data][:column]}\""
-        elsif !fk[:fk_data][:constraint_name].start_with?("fk_rails_")
-          # Column matches default, check if constraint name is custom
-          # Rails generates constraint names starting with "fk_rails_"
+        end
+
+        # Check if constraint name is custom, independently of the column
+        # Rails generates constraint names as "fk_rails_" followed by a 10-char hex hash
+        # ref: activerecord: lib/active_record/connection_adapters/abstract/schema_definitions.rb#export_name_on_schema_dump?
+        if !fk[:fk_data][:constraint_name].match?(/\Afk_rails_[0-9a-f]{10}\z/)
           fk_line += ", name: \"#{fk[:fk_data][:constraint_name]}\""
         end
+
+        fk_line += ", on_update: :#{fk[:fk_data][:on_update]}" if fk[:fk_data][:on_update]
+        fk_line += ", on_delete: :#{fk[:fk_data][:on_delete]}" if fk[:fk_data][:on_delete]
 
         @output << fk_line
       end
@@ -260,6 +268,15 @@ module FastSchemaDumper
 
     def escape_string(str)
       str.gsub("\\", "\\\\\\\\").gsub('"', '\"').gsub("\n", "\\n").gsub("\r", "\\r").gsub("\t", "\\t")
+    end
+
+    # Same as Rails: activerecord/lib/active_record/connection_adapters/mysql/schema_statements.rb#extract_foreign_key_action
+    # NO ACTION and RESTRICT (equivalent in InnoDB) are not dumped
+    def foreign_key_action(rule)
+      case rule
+      when 'CASCADE' then :cascade
+      when 'SET NULL' then :nullify
+      end
     end
 
     def dump_table(table_name, columns:, indexes:, check_constraints:, options:)
